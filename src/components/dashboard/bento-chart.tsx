@@ -10,7 +10,7 @@ export interface BentoChartProps {
   documentsCount?: number;
 }
 
-export function BentoChart({ totalTasks, thisWeekCount, documentsCount }: BentoChartProps = {}) {
+export function BentoChart({ totalTasks, thisWeekCount }: BentoChartProps = {}) {
   const { events, language } = useApp()
 
   // Real events excluding virtual and work schedule shifts
@@ -36,46 +36,55 @@ export function BentoChart({ totalTasks, thisWeekCount, documentsCount }: BentoC
     })
   }, [realEvents])
 
-  // Categorize events reliably with full Arabic, French, and English support
+  // Categorize events reliably across Arabic, French, and English without double-counting attachments
   const categories = useMemo(() => {
-    let docs = 0
+    let documents = 0
     let health = 0
     let work = 0
+    let travel = 0
+    let education = 0
+    let urgent = 0
     let personal = 0
     let other = 0
 
     for (const e of realEvents) {
       const cat = categorizeEvent(e)
-      if (cat === "documents") docs++
+      if (cat === "documents") documents++
       else if (cat === "health") health++
       else if (cat === "work") work++
+      else if (cat === "travel") travel++
+      else if (cat === "education") education++
+      else if (cat === "urgent") urgent++
       else if (cat === "personal") personal++
       else other++
     }
 
-    const finalDocs = Math.max(docs, documentsCount ?? 0)
-    const effectiveTotal = Math.max(totalTasks ?? realEvents.length, finalDocs + health + work + personal + other)
-    const finalOther = Math.max(0, effectiveTotal - (finalDocs + health + work + personal))
+    const categorizedSum = documents + health + work + travel + education + urgent + personal + other
+    const effectiveTotal = Math.max(totalTasks ?? realEvents.length, categorizedSum)
+    const finalOther = Math.max(other, effectiveTotal - (documents + health + work + travel + education + urgent + personal))
 
     return {
-      documents: finalDocs,
+      documents,
       health,
       work,
+      travel,
+      education,
+      urgent,
       personal,
       other: finalOther,
     }
-  }, [realEvents, documentsCount, totalTasks])
+  }, [realEvents, totalTasks])
 
   const maxValue = Math.max(...Object.values(categories), 1)
-  const finalTotalTasks = totalTasks ?? realEvents.length
+  const finalTotalTasks = Math.max(totalTasks ?? realEvents.length, realEvents.length)
   const finalThisWeekCount = thisWeekCount ?? thisWeekEvents.length
 
   const chartItems = [
     {
       label: language === "ar" ? "المستندات" : language === "fr" ? "Documents" : "Documents",
       value: categories.documents,
-      color: "from-blue-500/40 to-blue-600/20",
-      icon: "📋",
+      color: "from-amber-500/40 to-amber-600/20",
+      icon: "📄",
     },
     {
       label: language === "ar" ? "الصحة" : language === "fr" ? "Santé" : "Health",
@@ -90,17 +99,39 @@ export function BentoChart({ totalTasks, thisWeekCount, documentsCount }: BentoC
       icon: "💼",
     },
     {
+      label: language === "ar" ? "السفر" : language === "fr" ? "Voyage" : "Travel",
+      value: categories.travel,
+      color: "from-sky-500/40 to-sky-600/20",
+      icon: "✈️",
+    },
+    {
+      label: language === "ar" ? "الدراسة" : language === "fr" ? "Études" : "Education",
+      value: categories.education,
+      color: "from-indigo-500/40 to-indigo-600/20",
+      icon: "🎓",
+    },
+    {
+      label: language === "ar" ? "عاجل" : language === "fr" ? "Urgent" : "Urgent",
+      value: categories.urgent,
+      color: "from-red-500/40 to-red-600/20",
+      icon: "🔴",
+    },
+    {
       label: language === "ar" ? "شخصي" : language === "fr" ? "Personnel" : "Personal",
       value: categories.personal,
       color: "from-purple-500/40 to-purple-600/20",
-      icon: "👤",
+      icon: "✨",
     },
-    {
-      label: language === "ar" ? "أخرى" : language === "fr" ? "Autre" : "Other",
-      value: categories.other,
-      color: "from-amber-500/40 to-amber-600/20",
-      icon: "📌",
-    },
+    ...(categories.other > 0
+      ? [
+          {
+            label: language === "ar" ? "أخرى" : language === "fr" ? "Autre" : "Other",
+            value: categories.other,
+            color: "from-slate-500/40 to-slate-600/20",
+            icon: "📌",
+          },
+        ]
+      : []),
   ]
 
   return (
