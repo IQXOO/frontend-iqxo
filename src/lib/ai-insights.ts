@@ -1,5 +1,5 @@
 import type { IQXOEvent } from "./types"
-import { normalizeCategoryText } from "./event-category"
+import { normalizeCategoryText, matchesCategoryKeyword } from "./event-category"
 
 export interface AIInsight {
   text: string
@@ -8,43 +8,27 @@ export interface AIInsight {
   priority: number
 }
 
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function matchesInsightKeyword(normText: string, keyword: string): boolean {
-  const normKw = normalizeCategoryText(keyword).trim();
-  if (!normKw) return false;
-
-  if (normKw.includes(" ")) {
-    return normText.includes(normKw);
-  }
-
-  const regex = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(normKw)}([^\\p{L}\\p{N}]|$)`, "u");
-  return regex.test(normText);
-}
-
 function matchesAnyInsight(normText: string, keywords: string[]): boolean {
-  return keywords.some((kw) => matchesInsightKeyword(normText, kw));
+  return keywords.some((kw) => matchesCategoryKeyword(normText, kw));
 }
 
 // Multilingual keywords for Insights (EN / FR / AR)
 const INSIGHT_PAYMENT_KEYWORDS = [
   // English
-  "payment", "bill", "invoice", "due", "rent", "installment", "tuition", "bank", "credit card", "utility", "loan", "tax",
+  "payment", "payments", "bills", "utility bill", "electricity bill", "water bill", "invoice", "invoices", "due", "rent", "installment", "tuition", "bank", "credit card", "utility", "loan", "tax", "taxes",
   // French
-  "paiement", "facture", "payer", "loyer", "echeance", "échéance", "banque", "virement", "prelevement", "prélèvement", "reglement", "règlement", "credit", "crédit", "frais",
+  "paiement", "paiements", "facture", "factures", "payer", "loyer", "echeance", "échéance", "banque", "virement", "prelevement", "prélèvement", "reglement", "règlement", "credit", "crédit", "frais",
   // Arabic
   "دفع", "فاتورة", "فاتوره", "فواتير", "سداد", "تسديد", "قسط", "اقساط", "أقساط", "بنك", "ايجار", "إيجار", "مصاريف", "رسوم", "مستحقات", "مديونية", "مديونيه"
 ];
 
 const INSIGHT_MEDICAL_KEYWORDS = [
   // English
-  "doctor", "dr", "dr.", "dentist", "clinic", "hospital", "checkup", "appointment", "consultation", "medical", "physician",
+  "doctor", "doctors", "dr", "dr.", "dentist", "clinic", "hospital", "checkup", "check-up", "medical appointment", "doctor appointment", "consultation", "medical", "physician",
   // French
-  "medecin", "médecin", "docteur", "dr", "dr.", "dentiste", "clinique", "hopital", "hôpital", "rdv", "rendez-vous", "consultation", "medical", "médical",
+  "medecin", "médecin", "docteur", "dr", "dr.", "dentiste", "clinique", "hopital", "hôpital", "rdv medical", "rdv médecin", "rendez-vous medical", "consultation", "medical", "médical",
   // Arabic
-  "طبيب", "دكتور", "د.", "عيادة", "عياده", "مستشفى", "مستشفي", "كشف", "فحص", "تحليل", "تحاليل", "اسنان", "أسنان", "موعد طبي", "روشتة", "روشته"
+  "طبيب", "طبيبة", "دكتور", "دكتورة", "د.", "عيادة", "عياده", "مستشفى", "مستشفي", "كشف", "فحص", "تحليل", "تحاليل", "اسنان", "أسنان", "موعد طبي", "روشتة", "روشته"
 ];
 
 const INSIGHT_INSURANCE_KEYWORDS = [
@@ -58,11 +42,20 @@ const INSIGHT_INSURANCE_KEYWORDS = [
 
 const INSIGHT_TRAVEL_DOC_KEYWORDS = [
   // English
-  "visa", "passport", "boarding pass", "flight",
+  "visa", "passport", "residence permit",
   // French
-  "visa", "passeport", "titre de sejour", "titre de séjour", "carte de sejour", "carte de séjour", "vol", "billet d'avion",
+  "visa", "passeport", "titre de sejour", "titre de séjour", "carte de sejour", "carte de séjour",
   // Arabic
-  "تاشيرة", "تأشيرة", "تاشيره", "فيزا", "جواز", "جواز سفر", "اقامة", "إقامة", "اقامه", "طيران", "تذكرة طيران"
+  "تاشيرة", "تأشيرة", "تاشيره", "فيزا", "جواز", "جواز سفر", "باسبور", "اقامة", "إقامة", "اقامه"
+];
+
+const INSIGHT_FLIGHT_KEYWORDS = [
+  // English
+  "flight", "flights", "boarding pass",
+  // French
+  "vol", "vols", "billet d'avion",
+  // Arabic
+  "طيران", "رحلة طيران", "تذكرة طيران", "طيارة", "طياره"
 ];
 
 const INSIGHT_URGENT_KEYWORDS = [
@@ -71,7 +64,7 @@ const INSIGHT_URGENT_KEYWORDS = [
   // French
   "urgent", "urgence", "critique", "important", "importante", "prioritaire",
   // Arabic
-  "عاجل", "طارئ", "حرج", "مهم", "مهمة", "مهمه", "هام", "ضروري", "ضروري جدا", "أولوية", "اولوية"
+  "عاجل", "طارئ", "حرج", "مهم", "ضروري", "ضروري جدا", "أولوية", "اولوية"
 ];
 
 export function generateAIInsight(event: IQXOEvent, language: string = "en"): AIInsight | null {
@@ -140,7 +133,7 @@ export function generateAIInsight(event: IQXOEvent, language: string = "en"): AI
     }
   }
 
-  // 3. Travel documents (Visa/Passport/Flight) (EN / FR / AR)
+  // 3. Travel documents (Visa/Passport) (EN / FR / AR)
   if (matchesAnyInsight(normTitle, INSIGHT_TRAVEL_DOC_KEYWORDS)) {
     if (daysUntil <= 7 && daysUntil > 0) {
       return {
@@ -149,6 +142,22 @@ export function generateAIInsight(event: IQXOEvent, language: string = "en"): AI
           : language === "fr"
           ? `${daysUntil} jours restants. Vérifier le renouvellement ?`
           : `${daysUntil} days left. Check renewal process?`,
+        icon: "📄",
+        type: "warning",
+        priority: 1,
+      }
+    }
+  }
+
+  // 3b. Upcoming flights (EN / FR / AR)
+  if (matchesAnyInsight(normTitle, INSIGHT_FLIGHT_KEYWORDS)) {
+    if (daysUntil <= 7 && daysUntil > 0) {
+      return {
+        text: language === "ar"
+          ? `رحلة خلال ${daysUntil} أيام. هل التذكرة والجواز جاهزان؟`
+          : language === "fr"
+          ? `Vol dans ${daysUntil} jours. Billet et passeport prêts ?`
+          : `Flight in ${daysUntil} days. Ticket & passport ready?`,
         icon: "✈️",
         type: "warning",
         priority: 1,
@@ -261,7 +270,7 @@ export function computeCriticalityScore(event: IQXOEvent): number {
   // Category criticality (Multilingual EN / FR / AR)
   const normTitle = normalizeCategoryText(event.title || "")
 
-  if (matchesAnyInsight(normTitle, INSIGHT_TRAVEL_DOC_KEYWORDS)) score += 30
+  if (matchesAnyInsight(normTitle, INSIGHT_TRAVEL_DOC_KEYWORDS) || matchesAnyInsight(normTitle, INSIGHT_FLIGHT_KEYWORDS)) score += 30
   if (matchesAnyInsight(normTitle, INSIGHT_MEDICAL_KEYWORDS)) score += 25
   if (matchesAnyInsight(normTitle, INSIGHT_PAYMENT_KEYWORDS)) score += 20
   if (matchesAnyInsight(normTitle, INSIGHT_URGENT_KEYWORDS)) score += 15

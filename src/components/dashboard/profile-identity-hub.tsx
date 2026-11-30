@@ -625,7 +625,6 @@ export function ProfileIdentityHub({ onUpgradeClick }: ProfileIdentityHubProps) 
           <BentoChart
             totalTasks={totalEvents}
             thisWeekCount={dbStats.loaded ? dbStats.thisWeekEvents : undefined}
-            documentsCount={documentsProcessed}
           />
         </Suspense>
       </motion.div>
