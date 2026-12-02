@@ -265,7 +265,10 @@ export function WorkScheduleView() {
   const [aiResult, setAiResult] = useState<AIScheduleResult | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const userId = user?.id;
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const hasUnsavedChangesRef = useRef(false);
+  const isAnalyzingRef = useRef(false);
   const today = new Date().getDay();
 
   // ── FAB scroll visibility (matches Home page behaviour) ────────────────────
@@ -329,8 +332,9 @@ export function WorkScheduleView() {
     .sort((a, b) => (a.shift_date || "").localeCompare(b.shift_date || ""))[0];
 
   // ── Load from Supabase ─────────────────────────────────────────────────────
-  const loadSchedule = useCallback(async () => {
-    if (!user) return;
+  const loadSchedule = useCallback(async (force = false) => {
+    if (!userId) return;
+    if (!force && (hasUnsavedChangesRef.current || isAnalyzingRef.current)) return;
     setLoading(true);
     try {
       // SECURITY: ensure Supabase Row Level Security (RLS) is enabled for
@@ -341,7 +345,7 @@ export function WorkScheduleView() {
         .select(
           "id,user_id,day_of_week,shift_date,is_recurring,start_time,end_time,is_active,location,schedule_label,updated_at",
         )
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .order("day_of_week");
 
       if (loadErr && /shift_date|is_recurring|column/i.test(loadErr.message || "")) {
@@ -350,12 +354,15 @@ export function WorkScheduleView() {
           .select(
             "id,user_id,day_of_week,start_time,end_time,is_active,location,schedule_label,updated_at",
           )
-          .eq("user_id", user.id)
+          .eq("user_id", userId)
           .order("day_of_week");
         data = fallback.data as any;
         loadErr = fallback.error;
       }
       if (loadErr) throw loadErr;
+
+      // Never overwrite unsaved AI results or edits if an async refresh finished late
+      if (!force && (hasUnsavedChangesRef.current || isAnalyzingRef.current)) return;
 
       devLog("WorkSchedule", "Schedule load completed", {
         rowCount: data?.length ?? 0,
@@ -387,7 +394,7 @@ export function WorkScheduleView() {
       }
     } catch (error) {
       devError("WorkSchedule", "Failed to load schedule", error, {
-        userId: user.id,
+        userId,
       });
       toast({
         title: "Couldn't load work schedule",
@@ -398,7 +405,7 @@ export function WorkScheduleView() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     loadSchedule();
@@ -406,6 +413,7 @@ export function WorkScheduleView() {
 
   // ── Day editor helpers (scoped to activeLabel) ─────────────────────────────
   const toggleDay = (dow: number) => {
+    hasUnsavedChangesRef.current = true;
     setAllRows((prev) => {
       const dayShifts = prev.filter(
         (d) => d.day_of_week === dow && d.schedule_label === activeLabel,
@@ -439,6 +447,7 @@ export function WorkScheduleView() {
   };
 
   const addShift = (dow: number, shiftDate?: string | null) => {
+    hasUnsavedChangesRef.current = true;
     const recurring = activeIsRecurring;
     setAllRows((prev) =>
       [
@@ -461,6 +470,7 @@ export function WorkScheduleView() {
   };
 
   const toggleActiveRecurrence = (nextRecurring: boolean) => {
+    hasUnsavedChangesRef.current = true;
     setAllRows((prev) =>
       prev.map((d) => {
         if (d.schedule_label !== activeLabel) return d;
@@ -477,16 +487,19 @@ export function WorkScheduleView() {
   };
 
   const updateShift = (id: string, field: keyof WorkDay, val: string) => {
+    hasUnsavedChangesRef.current = true;
     setAllRows((prev) =>
       prev.map((d) => (d.id === id ? { ...d, [field]: val } : d)),
     );
   };
 
   const removeShift = (id: string) => {
+    hasUnsavedChangesRef.current = true;
     setAllRows((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const applyGlobalLocation = () =>
+  const applyGlobalLocation = () => {
+    hasUnsavedChangesRef.current = true;
     setAllRows((prev) =>
       prev.map((d) =>
         d.is_active && d.schedule_label === activeLabel
@@ -494,6 +507,7 @@ export function WorkScheduleView() {
           : d,
       ),
     );
+  };
 
   // ── Save current label to Supabase ─────────────────────────────────────────
   const handleSave = async () => {
@@ -583,6 +597,7 @@ export function WorkScheduleView() {
           }
         }
       }
+      hasUnsavedChangesRef.current = false;
       setSaved(true);
       setUploadState("idle");
       setAiResult(null);
@@ -590,7 +605,7 @@ export function WorkScheduleView() {
         setSaved(false);
         setShowEditor(false);
       }, 1800);
-      await loadSchedule();
+      await loadSchedule(true);
       await refreshEvents(); // sync virtual events in all views
     } catch (e) {
       const message = getFriendlyErrorMessage(
@@ -648,6 +663,7 @@ export function WorkScheduleView() {
     setDeleting(true);
     try {
       await supabase.from("work_schedules").delete().eq("user_id", user.id);
+      hasUnsavedChangesRef.current = false;
       setAllRows([]);
       setLabels(["Main"]);
       setActiveLabel("Main");
@@ -855,6 +871,7 @@ export function WorkScheduleView() {
         );
 
       if (newRows.length > 0) {
+        hasUnsavedChangesRef.current = true;
         // Replace rows for this label
         setAllRows((prev) => [
           ...prev.filter((r) => r.schedule_label !== activeLabel),
@@ -913,6 +930,7 @@ export function WorkScheduleView() {
 
   // ── Analyze file ───────────────────────────────────────────────────────────
   const analyzeFile = async (file: File) => {
+    isAnalyzingRef.current = true;
     setUploadState("analyzing");
     setUploadError("");
     setAiResult(null);
@@ -1011,6 +1029,8 @@ export function WorkScheduleView() {
         variant: "destructive",
       });
       setUploadState("error");
+    } finally {
+      isAnalyzingRef.current = false;
     }
   };
 
