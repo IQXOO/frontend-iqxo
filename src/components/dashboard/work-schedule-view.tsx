@@ -379,9 +379,11 @@ export function WorkScheduleView() {
           if (!seen.includes(r.schedule_label)) seen.push(r.schedule_label);
         }
         setLabels(seen.length ? seen : ["Main"]);
-        setActiveLabel(seen[0] ?? "Main");
+        setActiveLabel((prev) => (seen.includes(prev) ? prev : (seen[0] ?? "Main")));
         const first = rows.find((r) => r.is_active && r.location);
         if (first?.location) setGlobalLocation(first.location);
+      } else {
+        setAllRows([]);
       }
     } catch (error) {
       devError("WorkSchedule", "Failed to load schedule", error, {
@@ -926,7 +928,10 @@ export function WorkScheduleView() {
 
           // 1. Client-side image pre-compression (crucial for mobile/iPhone cameras)
           let fileToUpload: File | Blob = file;
-          if (file.type.startsWith("image/")) {
+          const isImageFile =
+            file.type.startsWith("image/") ||
+            /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name || "");
+          if (isImageFile) {
             try {
               const compressedBlob = await compressImage(file, 2.0, 2048, 2048, 0.9, "image/jpeg");
               const safeName = (file.name || "schedule").replace(/\.[^/.]+$/, "") + ".jpg";
