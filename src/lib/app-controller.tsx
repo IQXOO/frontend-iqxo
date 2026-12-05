@@ -136,7 +136,6 @@ export default function AppController() {
 
           localTombstones.forEach((t: any) => {
             if (t.native_event_id) deletedNativeIds.add(String(t.native_event_id));
-            if (t.raw_native_id) deletedNativeIds.add(String(t.raw_native_id));
             if (t.title_key) deletedTitleKeys.add(String(t.title_key));
             if (t.title_date_key) deletedTitleDates.add(String(t.title_date_key));
           });
@@ -161,19 +160,17 @@ export default function AppController() {
                   : [{ minutes_before: 60 }]
               };
             })
-            // Filter out any native event that was previously deleted by the user!
+            // Filter out any native event that was previously deleted or shifted by the user!
             .filter((ev: any) => {
-              const rawId = ev.native_event_id && String(ev.native_event_id).includes('_')
-                ? String(ev.native_event_id).slice(0, String(ev.native_event_id).lastIndexOf('_'))
-                : ev.native_event_id;
               const titleLower = String(ev.title || "").trim().toLowerCase();
-              const tk = `${titleLower}_${ev.date}_${ev.start_time || ev.time || ""}`;
+              const effectiveTime = ev.start_time || ev.time || "";
+              const tk = `${titleLower}_${ev.date}_${effectiveTime}`;
               const tDateKey = `${titleLower}_${ev.date}`;
+              const isAllDay = !effectiveTime;
 
               if (ev.native_event_id && deletedNativeIds.has(String(ev.native_event_id))) return false;
-              if (rawId && deletedNativeIds.has(String(rawId))) return false;
               if (deletedTitleKeys.has(tk)) return false;
-              if (deletedTitleDates.has(tDateKey)) return false;
+              if (isAllDay && deletedTitleDates.has(tDateKey)) return false;
 
               return true;
             });
@@ -265,9 +262,14 @@ export default function AppController() {
         const token = (await supabase.auth.getSession()).data.session?.access_token;
         if (token) {
           const backendUrl = import.meta.env?.VITE_BACKEND_API || "http://localhost:4040";
+          const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
           const res = await fetch(`${backendUrl}/api/calendar/sync-cloud`, {
             method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ timeZone }),
           });
           const data = await res.json();
           if (data?.added > 0) refreshEvents();

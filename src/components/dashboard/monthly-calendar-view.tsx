@@ -20,8 +20,12 @@ function timeToMinutes(timeStr: string): number {
 }
 
 export function MonthlyCalendarView({ onEventClick }: MonthlyCalendarViewProps) {
-  const { user, language, t, events, loading } = useApp()
+  const { language, t, events, loading, fetchArchiveEvents } = useApp()
   const isRTL = language === "ar"
+
+  useEffect(() => {
+    fetchArchiveEvents()
+  }, [fetchArchiveEvents])
 
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState(new Date())
@@ -184,7 +188,7 @@ export function MonthlyCalendarView({ onEventClick }: MonthlyCalendarViewProps) 
         {Array.from({ length: daysInMonth }).map((_, i) => {
           const day = i + 1
           const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-          const isSelected = selectedDate.getDate() === day && selectedDate.getMonth() === currentMonth
+          const isSelected = selectedDate.getDate() === day && selectedDate.getMonth() === currentMonth && selectedDate.getFullYear() === currentYear
           const isToday = new Date().getDate() === day && new Date().getMonth() === currentMonth && new Date().getFullYear() === currentYear
           
           const rawDayEvents = events.filter(e => isEventOnDate(e, dateStr))
@@ -318,7 +322,12 @@ export function MonthlyCalendarView({ onEventClick }: MonthlyCalendarViewProps) 
 
             {timelineHours.map(({ hour, events }) => {
               const hourLabel = `${String(hour).padStart(2, '0')}:00`;
-              const isPastHour = currentDate.getDate() === selectedDate.getDate() && new Date().getHours() > hour;
+              const now = new Date();
+              const isSelectedToday =
+                now.getDate() === selectedDate.getDate() &&
+                now.getMonth() === selectedDate.getMonth() &&
+                now.getFullYear() === selectedDate.getFullYear();
+              const isPastHour = isSelectedToday && now.getHours() > hour;
               
               return (
                 <div key={hour} className="relative min-h-[60px] border-b border-border/10 last:border-0 py-3">

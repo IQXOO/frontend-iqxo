@@ -1043,24 +1043,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     );
 
-    // Global listener for Native Event Creation (returns native_event_id)
-    const handleNativeEventCreated = async (e: any) => {
-      const { reqId, native_event_id, error } = e.detail || {};
-      if (native_event_id && reqId) {
-        try {
-          await supabase.from("events").update({ native_event_id }).eq("id", reqId);
-          setActiveEvents((prev) =>
-            prev.map((ev) => (ev.id === reqId ? { ...ev, native_event_id } : ev))
-          );
-          setArchiveEvents((prev) =>
-            prev.map((ev) => (ev.id === reqId ? { ...ev, native_event_id } : ev))
-          );
-        } catch (err) {
-          console.warn("Failed to link native_event_id", err);
-        }
-      }
-    };
-    window.addEventListener("nativeEventCreated", handleNativeEventCreated);
     // ── Handle incoming OAuth tokens in hash (e.g., from deep link in native app) ──
     const handleHashAuth = async () => {
       if (typeof window === "undefined") return;
@@ -1092,7 +1074,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       listener.subscription.unsubscribe();
-      window.removeEventListener("nativeEventCreated", handleNativeEventCreated);
       window.removeEventListener("hashchange", handleHashAuth);
     };
   }, []);
@@ -1839,24 +1820,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       
       const newEvent = rowToEvent(row);
       addEventToState(newEvent);
-
-      // 2-Way Sync: Push to Native App
-      if (typeof window !== 'undefined' && (window as any).ReactNativeWebView && data.source !== "calendar_import") {
-        const isAllDay = !data.start_time && !data.end_time;
-        (window as any).ReactNativeWebView.postMessage(JSON.stringify({
-          type: "createNativeEvent",
-          reqId: row.id,
-          title: data.title,
-          startDate: data.date + "T" + (data.start_time || "00:00:00"),
-          endDate: data.date + "T" + (data.end_time || "23:59:59"),
-          allDay: isAllDay,
-          isAllDay: isAllDay,
-          notes: data.notes || "",
-          location: data.location || "",
-          link: data.link || "",
-          url: data.link || ""
-        }));
-      }
     },
     [user, addEventToState],
   );
@@ -1867,6 +1830,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         console.warn("updateEvent prevented: no authenticated user");
         throw new Error("No authenticated user");
       }
+      const existingEvent = dbEvents.find(e => e.id === id);
       const finalSource = data.source || "manual";
       const { data: row, error } = await supabase
         .from("events")
@@ -1901,36 +1865,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         throw error;
       }
 
-      // 2-Way Sync: Update Native App
-      const existingEvent = dbEvents.find(e => e.id === id);
-      const lastUnderscore = existingEvent?.native_event_id ? existingEvent.native_event_id.lastIndexOf('_') : -1;
-      const rawNativeId = (lastUnderscore !== -1 && /^\d+$/.test(existingEvent!.native_event_id!.slice(lastUnderscore + 1)))
-        ? existingEvent!.native_event_id!.slice(0, lastUnderscore)
-        : (existingEvent?.native_event_id?.includes('_')
-            ? existingEvent.native_event_id.slice(0, existingEvent.native_event_id.lastIndexOf('_'))
-            : existingEvent?.native_event_id);
+      // If the date, title, or start time changed on a synced event, tombstone the old
+      // snapshot so background sync from phone/Google/Microsoft cannot recreate it as a duplicate.
+      const oldStartTime = existingEvent?.start_time || existingEvent?.time || "";
+      const newStartTime =
+        data.start_time !== undefined
+          ? (data.start_time || "")
+          : (data.time !== undefined ? (data.time || "") : oldStartTime);
+      const hasDateChanged = Boolean(data.date !== undefined && data.date !== existingEvent?.date);
+      const hasTitleChanged = Boolean(data.title !== undefined && data.title !== existingEvent?.title);
+      const hasTimeChanged = Boolean(existingEvent && newStartTime !== oldStartTime);
 
-      // If the date or title changed on an event, tombstone the old instance
-      // so background sync from phone or cloud cannot recreate the old date as a phantom duplicate.
-      if (existingEvent && ((data.date && data.date !== existingEvent.date) || (data.title && data.title !== existingEvent.title))) {
-        const oldTk = `${(existingEvent.title || "").trim().toLowerCase()}_${existingEvent.date}_${existingEvent.start_time || existingEvent.time || ""}`;
-        const oldDateKey = `${(existingEvent.title || "").trim().toLowerCase()}_${existingEvent.date}`;
+      if (existingEvent && (hasDateChanged || hasTitleChanged || hasTimeChanged)) {
+        const cleanOldTitle = (existingEvent.title || "").trim().toLowerCase();
+        const oldTk = `${cleanOldTitle}_${existingEvent.date}_${oldStartTime}`;
+        const isAllDay = !oldStartTime;
+        const oldDateKey = isAllDay && cleanOldTitle ? `${cleanOldTitle}_${existingEvent.date}` : "";
         try {
           const stored = JSON.parse(localStorage.getItem("iqxo_deleted_tombstones") || "[]");
           stored.push({
             native_event_id: existingEvent.native_event_id || null,
-            raw_native_id: rawNativeId || null,
             title: existingEvent.title,
             date: existingEvent.date,
-            time: existingEvent.start_time || existingEvent.time,
+            time: oldStartTime,
             title_key: oldTk,
-            title_date_key: oldDateKey
+            ...(oldDateKey ? { title_date_key: oldDateKey } : {}),
           });
           if (stored.length > 500) stored.shift();
           localStorage.setItem("iqxo_deleted_tombstones", JSON.stringify(stored));
         } catch (_) {}
 
-        // Notify backend tombstone endpoint so server-side sync also ignores the old date
+        // Notify backend tombstone endpoint so server-side sync also ignores the old snapshot
         (async () => {
           try {
             const { session } = (await supabase.auth.getSession()).data;
@@ -1946,7 +1911,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   native_event_id: existingEvent.native_event_id || null,
                   title: existingEvent.title,
                   date: existingEvent.date,
-                  start_time: existingEvent.start_time || existingEvent.time,
+                  start_time: oldStartTime,
+                  time: oldStartTime,
                   title_key: oldTk
                 })
               }).catch(() => {});
@@ -1955,28 +1921,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })();
       }
 
-      if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
-
-        const finalStartTime = data.start_time !== undefined ? data.start_time : existingEvent?.start_time;
-        const finalEndTime = data.end_time !== undefined ? data.end_time : existingEvent?.end_time;
-        const isAllDay = !finalStartTime && !finalEndTime;
-
-        (window as any).ReactNativeWebView.postMessage(JSON.stringify({
-          type: "updateNativeEvent",
-          native_event_id: rawNativeId || null,
-          title: data.title ?? existingEvent?.title,
-          oldTitle: existingEvent?.title,
-          oldDate: existingEvent?.date,
-          startDate: (data.date ?? existingEvent?.date) + "T" + (finalStartTime || "00:00:00"),
-          endDate: (data.date ?? existingEvent?.date) + "T" + (finalEndTime || "23:59:59"),
-          allDay: isAllDay,
-          isAllDay: isAllDay,
-          notes: data.notes ?? existingEvent?.notes ?? "",
-          location: data.location ?? existingEvent?.location ?? "",
-          link: data.link ?? existingEvent?.link ?? "",
-          url: data.link ?? existingEvent?.link ?? ""
-        }));
-      }
       updateEventInState(id, rowToEvent(row));
     },
     [user, updateEventInState, dbEvents],
@@ -2002,32 +1946,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       const existingEvent = dbEvents.find(e => e.id === id);
-      const isCloudEvent = existingEvent && (existingEvent.source === 'google' || existingEvent.source === 'azure');
 
       // Optimistically remove from state
       removeEventFromState(id);
 
       // Persist tombstone locally in client storage immediately so that upcoming
       // auto-syncs discard this event on this device even if DB or offline.
-      const rawNativeId = existingEvent?.native_event_id
-        ? (existingEvent.native_event_id.includes('_')
-            ? existingEvent.native_event_id.slice(0, existingEvent.native_event_id.lastIndexOf('_'))
-            : existingEvent.native_event_id)
-        : null;
-
       try {
         const stored = JSON.parse(localStorage.getItem("iqxo_deleted_tombstones") || "[]");
         const cleanTitle = (existingEvent?.title || "").trim().toLowerCase();
         const date = existingEvent?.date || "";
         const time = existingEvent?.start_time || existingEvent?.time || "";
+        const isAllDay = !time;
         const newTombstone = {
           native_event_id: existingEvent?.native_event_id || null,
-          raw_native_id: rawNativeId,
           title: existingEvent?.title || "",
           date,
           time,
           title_key: cleanTitle ? `${cleanTitle}_${date}_${time}` : "",
-          title_date_key: cleanTitle ? `${cleanTitle}_${date}` : "",
+          ...(isAllDay && cleanTitle ? { title_date_key: `${cleanTitle}_${date}` } : {}),
         };
 
         const filtered = stored.filter((t: any) => 
@@ -2051,7 +1988,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           time: existingEvent?.start_time || existingEvent?.time || "",
         }).toString();
 
-        // Notify backend to delete from Cloud APIs and register Tombstone
+        // Notify backend to delete from IQXO DB and register Tombstone (external calendars stay untouched)
         if (session) {
           try {
             await fetch(`${backendUrl}/api/calendar/event/${id}?${queryParams}`, {
@@ -2069,13 +2006,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
           } catch (backendErr) {
             console.warn("Backend delete / tombstone call:", backendErr);
-            if (isCloudEvent) throw backendErr;
           }
         }
 
         // Also ensure deleted from Supabase events table
         const { error } = await supabase.from("events").delete().eq("id", id).eq("user_id", user.id);
-        if (error && isCloudEvent) throw error;
+        if (error) throw error;
 
         // Persist tombstone directly in Supabase if table is present
         if (existingEvent?.native_event_id || existingEvent?.title) {
@@ -2098,8 +2034,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (err) {
         console.error("Delete event error:", err);
-        // Only revert optimistic update if cloud delete critically failed
-        if (isCloudEvent && existingEvent) {
+        if (existingEvent) {
           const isPast = existingEvent.date && new Date(`${existingEvent.date}T00:00:00`).getTime() < new Date().setHours(0,0,0,0);
           if (isPast) {
              setArchiveEvents(prev => [...prev, existingEvent]);
@@ -2107,24 +2042,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
              setActiveEvents(prev => [...prev, existingEvent]);
           }
         }
-        return;
-      }
-
-      // 2-Way Sync: Delete from Native App
-      if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
-        const lastUnderscore = existingEvent?.native_event_id ? existingEvent.native_event_id.lastIndexOf('_') : -1;
-        const rawNativeId = (lastUnderscore !== -1 && /^\d+$/.test(existingEvent!.native_event_id!.slice(lastUnderscore + 1)))
-          ? existingEvent!.native_event_id!.slice(0, lastUnderscore)
-          : (existingEvent?.native_event_id?.includes('_')
-              ? existingEvent.native_event_id.slice(0, existingEvent.native_event_id.lastIndexOf('_'))
-              : existingEvent?.native_event_id);
-
-        (window as any).ReactNativeWebView.postMessage(JSON.stringify({
-          type: "deleteNativeEvent",
-          native_event_id: rawNativeId || null,
-          title: existingEvent?.title,
-          date: existingEvent?.date
-        }));
+        throw err;
       }
     },
     [user, removeEventFromState, dbEvents, setDismissedVirtualShifts],
