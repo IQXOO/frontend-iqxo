@@ -36,7 +36,7 @@ export function getCanonicalHolidayKey(title?: string | null): string | null {
     return "holiday_st_stephen";
   }
   // New Year's Eve
-  if (/new\s*year['’]?s\s*eve|notte\s*di\s*san\s*silvestro|vigilia\s*di\s*capodanno|réveillon|ليلة\s*رأس\s*السنة/.test(clean)) {
+  if (/new\s*year['’]?s\s*eve|san\s*silvestro|vigilia\s*di\s*capodanno|réveillon|ليلة\s*رأس\s*السنة/.test(clean)) {
     return "holiday_new_years_eve";
   }
   // New Year's Day
@@ -81,25 +81,31 @@ export function getNormalizedHolidayDate(title?: string | null, dateStr?: string
   if (!dateStr || typeof dateStr !== "string") return dateStr || "";
   const canonical = getCanonicalHolidayKey(title);
   if (!canonical) return dateStr.split("T")[0];
-  const year = dateStr.slice(0, 4);
+  const yearNum = parseInt(dateStr.slice(0, 4), 10);
+  const monthStr = dateStr.slice(5, 7);
+  if (isNaN(yearNum)) return dateStr.split("T")[0];
 
   switch (canonical) {
     case "holiday_st_stephen":
-      return `${year}-12-26`;
+      return `${yearNum}-12-26`;
     case "holiday_christmas_day":
-      return `${year}-12-25`;
+      return `${yearNum}-12-25`;
     case "holiday_christmas_eve":
-      return `${year}-12-24`;
+      return `${yearNum}-12-24`;
     case "holiday_new_years_day":
-      return `${year}-01-01`;
+      return `${monthStr === "12" ? yearNum + 1 : yearNum}-01-01`;
     case "holiday_new_years_eve":
-      return `${year}-12-31`;
+      return `${monthStr === "01" ? yearNum - 1 : yearNum}-12-31`;
     case "holiday_epiphany":
-      return `${year}-01-06`;
+      return `${yearNum}-01-06`;
+    case "holiday_labor_day":
+      return `${yearNum}-05-01`;
+    case "holiday_assumption":
+      return `${yearNum}-08-15`;
     case "holiday_all_saints":
-      return `${year}-11-01`;
+      return `${yearNum}-11-01`;
     case "holiday_immaculate_conception":
-      return `${year}-12-08`;
+      return `${yearNum}-12-08`;
     default:
       return dateStr.split("T")[0];
   }
@@ -108,7 +114,10 @@ export function getNormalizedHolidayDate(title?: string | null, dateStr?: string
 export function isEventOnDate(event: IQXOEvent, targetDateStr: string): boolean {
   if (!event || !targetDateStr) return false;
   const cleanTarget = targetDateStr.split("T")[0];
-  const cleanEvent = getNormalizedHolidayDate(event.title, event.date);
+  const isAllDay = !event.start_time && !event.time;
+  const cleanEvent = isAllDay
+    ? getNormalizedHolidayDate(event.title, event.date)
+    : (event.date ? event.date.split("T")[0] : "");
 
   if (cleanEvent === cleanTarget) return true;
   if (!event.recurrence_rule) return false;
@@ -136,8 +145,12 @@ export function getNextOccurrence(event: IQXOEvent): Date | null {
   const now = new Date();
   const timeStr = event.start_time || event.time || "09:00";
   const [hours, minutes] = timeStr.split(":").map(Number);
+  const isAllDay = !event.start_time && !event.time;
+  const effectiveDateStr = isAllDay
+    ? getNormalizedHolidayDate(event.title, event.date)
+    : event.date;
   
-  let current = parseSafeDate(event.date);
+  let current = parseSafeDate(effectiveDateStr);
   if (isNaN(current.getTime())) return null;
   current.setHours(hours || 0, minutes || 0, 0, 0);
   
@@ -189,7 +202,11 @@ export function getEventDisplayDate(event: IQXOEvent, referenceDate: Date = new 
   const nextOcc = getNextOccurrence(event);
   if (nextOcc) return nextOcc;
 
-  return parseSafeDate(event.date);
+  const isAllDay = !event.start_time && !event.time;
+  const effectiveDateStr = isAllDay
+    ? getNormalizedHolidayDate(event.title, event.date)
+    : event.date;
+  return parseSafeDate(effectiveDateStr);
 }
 
 export function computeEventPriority(event: IQXOEvent): "urgent" | "upcoming" | "later" | "past" {

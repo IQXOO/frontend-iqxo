@@ -141,25 +141,6 @@ export function useEventNotifications(events: IQXOEvent[], language: string = "e
         notifications: notificationsToSchedule,
       })
     )
-
-    // Sync to Device Calendar via expo-calendar
-    if (events && events.length > 0) {
-      win.ReactNativeWebView.postMessage(
-        JSON.stringify({
-          type: "syncCalendar",
-          events: events.map(e => ({
-            id: e.id,
-            title: e.title,
-            startDate: `${e.date}T${e.start_time || e.time || "09:00"}:00`,
-            endDate: e.end_time ? `${e.date}T${e.end_time}:00` : new Date(new Date(`${e.date}T${e.start_time || e.time || "09:00"}:00`).getTime() + 60*60*1000).toISOString(),
-            location: e.location,
-            link: e.link,
-            notes: e.notes,
-            recurrenceRule: e.recurrence_rule
-          })),
-        })
-      )
-    }
   }, [events, strings, language])
 
   useEffect(() => {
