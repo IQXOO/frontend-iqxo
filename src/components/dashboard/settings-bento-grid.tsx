@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from "lucide-react"
 import { useApp } from "@/lib/store"
-import { shouldShowBillingPopup } from "@/lib/billing-utils"
+import { FREE_ACCESS_MODE, shouldShowBillingPopup } from "@/lib/billing-utils"
 import { BrandLogo } from "../brand-logo"
 
 interface SettingsBentoGridProps {
@@ -112,94 +112,98 @@ export function SettingsBentoGrid({ onOpenBilling }: SettingsBentoGridProps) {
         },
       ],
     },
-    {
-      id: "billing",
-      title:
-        language === "ar"
-          ? "الفواتير"
-          : language === "fr"
-            ? "Abonnement"
-            : "Billing",
-      subtitle:
-        language === "ar"
-          ? "استثمر في راحة بالك"
-          : language === "fr"
-            ? "Investissez dans votre sérénité"
-            : "Invest in your peace of mind",
-      icon: CreditCard,
-      color: "from-emerald-500/15 to-emerald-500/5",
-      iconBg: "bg-emerald-500/10",
-      iconColor: "text-emerald-400",
-      items: [
-        {
-          icon: Sparkles,
-          label:
-            !planResolved
-              ? language === "ar"
-                ? "جارٍ التحقق"
+    ...(!FREE_ACCESS_MODE
+      ? [
+          {
+            id: "billing",
+            title:
+              language === "ar"
+                ? "الفواتير"
                 : language === "fr"
-                  ? "Vérification"
-                  : "Checking plan"
-              : planStatus === "pro"
-                ? language === "ar"
-                  ? "الخطة الحالية"
-                  : language === "fr"
-                    ? "Formule actuelle"
-                    : "Current Plan"
-                : language === "ar"
-                  ? "الخطة الحالية"
-                  : language === "fr"
-                    ? "Formule actuelle"
-                    : "Current Plan",
-          description:
-            !planResolved
-              ? language === "ar"
-                ? "جارٍ التحقق من خطتك..."
+                  ? "Abonnement"
+                  : "Billing",
+            subtitle:
+              language === "ar"
+                ? "استثمر في راحة بالك"
                 : language === "fr"
-                  ? "Vérification de votre formule..."
-                  : "Checking your plan..."
-              : planStatus === "pro"
-                ? language === "ar"
-                  ? "Pro - وصول كامل"
-                  : language === "fr"
-                    ? "Pro - Accès complet"
-                    : "Pro - Full access"
-                : language === "ar"
-                  ? "مجاني - ميزات محدودة"
-                  : language === "fr"
-                    ? "Gratuit - Fonctionnalités limitées"
-                    : "Free - Limited features",
-          action: (
-            <motion.button
-              onClick={() => {
-                if (canOpenBilling) onOpenBilling?.()
-              }}
-              whileHover={{ scale: canOpenBilling ? 1.02 : 1 }}
-              whileTap={{ scale: canOpenBilling ? 0.98 : 1 }}
-              disabled={!canOpenBilling}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                canOpenBilling
-                  ? "bg-gradient-to-r from-blue-500/80 to-purple-500/80 hover:from-blue-500 hover:to-purple-500 text-white"
-                  : "bg-secondary/50 text-muted-foreground cursor-not-allowed"
-              }`}
-            >
-              {planResolved && planStatus === "pro"
-                ? language === "ar"
-                  ? "نشطة"
-                  : language === "fr"
-                    ? "Actif"
-                    : "Active"
-                : language === "ar"
-                  ? "ترقية"
-                  : language === "fr"
-                    ? "Passer à Pro"
-                    : "Upgrade"}
-              <ChevronRight className="w-3 h-3" strokeWidth={2} />
-            </motion.button>
-          ),
-        },
-      ],
-    },
+                  ? "Investissez dans votre sérénité"
+                  : "Invest in your peace of mind",
+            icon: CreditCard,
+            color: "from-emerald-500/15 to-emerald-500/5",
+            iconBg: "bg-emerald-500/10",
+            iconColor: "text-emerald-400",
+            items: [
+              {
+                icon: Sparkles,
+                label:
+                  !planResolved
+                    ? language === "ar"
+                      ? "جارٍ التحقق"
+                      : language === "fr"
+                        ? "Vérification"
+                        : "Checking plan"
+                    : planStatus === "pro"
+                      ? language === "ar"
+                        ? "الخطة الحالية"
+                        : language === "fr"
+                          ? "Formule actuelle"
+                          : "Current Plan"
+                      : language === "ar"
+                        ? "الخطة الحالية"
+                        : language === "fr"
+                          ? "Formule actuelle"
+                          : "Current Plan",
+                description:
+                  !planResolved
+                    ? language === "ar"
+                      ? "جارٍ التحقق من خطتك..."
+                      : language === "fr"
+                        ? "Vérification de votre formule..."
+                        : "Checking your plan..."
+                    : planStatus === "pro"
+                      ? language === "ar"
+                        ? "Pro - وصول كامل"
+                        : language === "fr"
+                          ? "Pro - Accès complet"
+                          : "Pro - Full access"
+                      : language === "ar"
+                        ? "مجاني - ميزات محدودة"
+                        : language === "fr"
+                          ? "Gratuit - Fonctionnalités limitées"
+                          : "Free - Limited features",
+                action: (
+                  <motion.button
+                    onClick={() => {
+                      if (canOpenBilling) onOpenBilling?.()
+                    }}
+                    whileHover={{ scale: canOpenBilling ? 1.02 : 1 }}
+                    whileTap={{ scale: canOpenBilling ? 0.98 : 1 }}
+                    disabled={!canOpenBilling}
+                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      canOpenBilling
+                        ? "bg-gradient-to-r from-blue-500/80 to-purple-500/80 hover:from-blue-500 hover:to-purple-500 text-white"
+                        : "bg-secondary/50 text-muted-foreground cursor-not-allowed"
+                    }`}
+                  >
+                    {planResolved && planStatus === "pro"
+                      ? language === "ar"
+                        ? "نشطة"
+                        : language === "fr"
+                          ? "Actif"
+                          : "Active"
+                      : language === "ar"
+                        ? "ترقية"
+                        : language === "fr"
+                          ? "Passer à Pro"
+                          : "Upgrade"}
+                    <ChevronRight className="w-3 h-3" strokeWidth={2} />
+                  </motion.button>
+                ),
+              },
+            ],
+          },
+        ]
+      : []),
   ]
 
   return (

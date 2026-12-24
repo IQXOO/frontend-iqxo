@@ -1,5 +1,9 @@
 export type BillingPlanStatus = "free_trial" | "pro" | "expired" | "none";
 
+// Set VITE_FREE_ACCESS_MODE=false (or change !== "false" to === "true") to re-enable paid plans & paywalls.
+export const FREE_ACCESS_MODE =
+  import.meta.env.VITE_FREE_ACCESS_MODE !== "false";
+
 export function normalizeBillingPlanStatus(rawStatus: unknown): BillingPlanStatus {
   const value = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
 
@@ -14,10 +18,12 @@ export function shouldShowBillingPopup(
   planResolved: boolean,
   planStatus: unknown,
 ): boolean {
+  if (FREE_ACCESS_MODE) return false;
   return planResolved && normalizeBillingPlanStatus(planStatus) !== "pro";
 }
 
 export function shouldForceBillingPopup(planStatus: unknown): boolean {
+  if (FREE_ACCESS_MODE) return false;
   const normalized = normalizeBillingPlanStatus(planStatus);
   return normalized === "none" || normalized === "expired";
 }
@@ -27,6 +33,7 @@ export function shouldAutoOpenBillingRoute(
   planStatus: unknown,
   trialEndsAt?: Date | string | null,
 ): boolean {
+  if (FREE_ACCESS_MODE) return false;
   if (!planResolved) return false;
 
   const normalized = normalizeBillingPlanStatus(planStatus);
