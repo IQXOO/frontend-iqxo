@@ -12,6 +12,7 @@ import { SmartActionsCard } from "./smart-actions-card"
 import { lazyNamed } from "@/lib/lazy"
 import { compressAvatar } from "@/lib/compress-image"
 import { isDocumentEvent } from "@/lib/event-category"
+import { FREE_ACCESS_MODE } from "@/lib/billing-utils"
 
 const BentoChart = lazyNamed(() => import("./bento-chart"), "BentoChart")
 
@@ -581,7 +582,7 @@ export function ProfileIdentityHub({ onUpgradeClick }: ProfileIdentityHubProps) 
       </motion.div>
 
       {/* Smart Actions Remaining Card */}
-      <SmartActionsCard />
+      {!FREE_ACCESS_MODE && <SmartActionsCard />}
 
       {/* Life Stats Grid */}
       <div className="grid grid-cols-2 gap-3">
@@ -644,7 +645,9 @@ export function ProfileIdentityHub({ onUpgradeClick }: ProfileIdentityHubProps) 
               </div>
               <div>
                 <p className="text-sm font-semibold text-foreground">
-                  {planStatus === "pro"
+                  {FREE_ACCESS_MODE
+                    ? (language === "ar" ? "وصول مجاني" : language === "fr" ? "Accès gratuit" : "Free Access")
+                    : planStatus === "pro"
                     ? (language === "ar" ? "Pro" : language === "fr" ? "Plan Pro" : "Pro Plan")
                     : planStatus === "free_trial"
                     ? (language === "ar" ? "تجربة مجانية" : language === "fr" ? "Essai gratuit" : "Free Trial")
@@ -653,7 +656,9 @@ export function ProfileIdentityHub({ onUpgradeClick }: ProfileIdentityHubProps) 
                     : (language === "ar" ? "لا توجد خطة" : language === "fr" ? "Aucun plan" : "No Plan")}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {planStatus === "free_trial" && trialEndsAt
+                  {FREE_ACCESS_MODE
+                    ? (language === "ar" ? "جميع الميزات مفتوحة للجميع" : language === "fr" ? "Toutes les fonctionnalités débloquées" : "All features unlocked")
+                    : planStatus === "free_trial" && trialEndsAt
                     ? (language === "ar"
                         ? `تنتهي ${new Date(trialEndsAt).toLocaleDateString("ar")}`
                         : language === "fr"
@@ -666,17 +671,17 @@ export function ProfileIdentityHub({ onUpgradeClick }: ProfileIdentityHubProps) 
               </div>
             </div>
             <div className={`px-3 py-1 rounded-full text-xs font-semibold ${
-              planStatus === "pro"
+              FREE_ACCESS_MODE || planStatus === "pro"
                 ? "bg-emerald-500/20 text-emerald-400"
                 : planStatus === "free_trial"
                 ? "bg-blue-500/20 text-blue-400"
                 : "bg-rose-500/20 text-rose-400"
             }`}>
-              {planStatus === "pro" ? (language === "ar" ? "✓ نشط" : language === "fr" ? "✓ Actif" : "✓ Active") : planStatus === "free_trial" ? (language === "ar" ? "تجربة" : language === "fr" ? "Essai" : "Trial") : (language === "ar" ? "غير نشط" : language === "fr" ? "Inactif" : "Inactive")}
+              {FREE_ACCESS_MODE || planStatus === "pro" ? (language === "ar" ? "✓ نشط" : language === "fr" ? "✓ Actif" : "✓ Active") : planStatus === "free_trial" ? (language === "ar" ? "تجربة" : language === "fr" ? "Essai" : "Trial") : (language === "ar" ? "غير نشط" : language === "fr" ? "Inactif" : "Inactive")}
             </div>
           </div>
 
-          {planStatus !== "pro" && (
+          {!FREE_ACCESS_MODE && planStatus !== "pro" && (
             <motion.button
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.99 }}

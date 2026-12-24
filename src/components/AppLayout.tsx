@@ -5,7 +5,7 @@ import { BottomNav, type NavTab } from "../components/dashboard/bottom-nav";
 import { useApp } from "../lib/store";
 import { navigateToPath } from "../lib/navigation";
 import { EventEditorProvider, useEventEditor } from "../lib/event-editor-context";
-import { shouldAutoOpenBillingRoute, normalizeBillingPlanStatus } from "../lib/billing-utils";
+import { FREE_ACCESS_MODE, shouldAutoOpenBillingRoute, normalizeBillingPlanStatus } from "../lib/billing-utils";
 import { launchAppWithFallback } from "../lib/auth-urls";
 
 import { CommandPalette } from "../components/dashboard/command-palette";
@@ -22,7 +22,7 @@ function AppLayoutContent() {
 
   const isRTL = language === "ar";
   const normalizedPlan = normalizeBillingPlanStatus(planStatus);
-  const shouldShowPaywall = Boolean(user && planResolved && normalizedPlan !== "pro");
+  const shouldShowPaywall = Boolean(!FREE_ACCESS_MODE && user && planResolved && normalizedPlan !== "pro");
   const shouldBlockAI = Boolean(user && shouldAutoOpenBillingRoute(planResolved, planStatus, trialEndsAt));
 
   const isMobileDevice = typeof window !== "undefined" && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -32,6 +32,10 @@ function AppLayoutContent() {
 
   // Sync paywall trigger only AFTER user plan data is fully verified from backend
   React.useEffect(() => {
+    if (FREE_ACCESS_MODE) {
+      setPaywallOpen(false);
+      return;
+    }
     if (!user || !planResolved) return;
 
     if (normalizedPlan === "pro") {

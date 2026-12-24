@@ -17,6 +17,7 @@ import {
 import { ProfileIdentityHub } from "../components/dashboard/profile-identity-hub";
 import { useApp } from "../lib/store";
 import { navigateToPath } from "../lib/navigation";
+import { FREE_ACCESS_MODE } from "../lib/billing-utils";
 
 export default function ProfilePage() {
   const { language, signOut, t, planStatus, setOnboardingDone, setCalendarOnboardingDone } = useApp();
@@ -72,7 +73,7 @@ export default function ProfilePage() {
 
           <div className="glass rounded-2xl border border-white/5 overflow-hidden flex flex-col mb-6">
             {/* Upgrade Plan */}
-            {planStatus !== "pro" && (
+            {!FREE_ACCESS_MODE && planStatus !== "pro" && (
               <button
                 onClick={handleUpgradeClick}
                 className="px-4 py-3.5 flex items-center justify-between w-full hover:bg-white/5 transition-colors text-left group border-b border-white/5"
